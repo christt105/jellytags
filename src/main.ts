@@ -339,6 +339,7 @@ async function fetchItems() {
             const fallbackRes = await itemsApi.getItems({
                 userId: currentUserId,
                 recursive: true,
+                collapseBoxSetItems: false,
                 includeItemTypes: editableItemTypes,
                 fields: [ItemFields.Tags, ItemFields.Genres, ItemFields.DateCreated] as ItemFields[]
             });
@@ -353,6 +354,7 @@ async function fetchItems() {
                     userId: currentUserId,
                     parentId: library.id,
                     recursive: true,
+                    collapseBoxSetItems: false,
                     includeItemTypes: editableItemTypes,
                     fields: [ItemFields.Tags, ItemFields.Genres, ItemFields.DateCreated] as ItemFields[]
                 });
