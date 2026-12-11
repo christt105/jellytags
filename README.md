@@ -82,6 +82,12 @@ These are only read by Vite's dev proxy (`server.proxy` in `vite.config.ts`), wh
 npm run dev
 ```
 
+### 5. Demo Mode (no Jellyfin needed)
+```bash
+npm run dev:demo
+```
+Starts the app against a built-in fake library (400 movies, 80 series, 12 collections and about 700 distinct tags, with generated SVG posters) so the UI can be tried without a Jellyfin server or a `.env` file. Edits are kept in memory and reset on reload. Demo mode is a Vite mode, not an environment variable: it can only be started with `npm run dev:demo`, and the demo code is not part of `npm run build`.
+
 ## Support / Sponsor
 If you found this tool useful, consider buying me a coffee!
 

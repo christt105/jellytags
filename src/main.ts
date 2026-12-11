@@ -1,10 +1,5 @@
-import { Jellyfin } from '@jellyfin/sdk';
-import { getItemsApi } from '@jellyfin/sdk/lib/utils/api/items-api';
-import { getItemUpdateApi } from '@jellyfin/sdk/lib/utils/api/item-update-api';
-import { getSystemApi } from '@jellyfin/sdk/lib/utils/api/system-api';
-import { getUserApi } from '@jellyfin/sdk/lib/utils/api/user-api';
-import { getUserViewsApi } from '@jellyfin/sdk/lib/utils/api/user-views-api';
 import { BaseItemKind, ItemFields } from '@jellyfin/sdk/lib/generated-client/models';
+import { createApis } from './create-apis';
 import type { EditField } from './edit-field';
 import { escapeHtml } from './html';
 import { ItemFieldUpdater } from './item-update';
@@ -13,26 +8,7 @@ import { mergeValues } from './merge';
 import { MergeDialog, type MergeResult } from './merge-dialog';
 
 // 1. Initialize SDK
-const jellyfin = new Jellyfin({
-    clientInfo: { name: 'JellyTags', version: '1.0.0' },
-    deviceInfo: { name: 'Browser', id: 'browser-uuid' }
-});
-
-// Same-origin path; a reverse proxy (nginx in prod, Vite in dev) forwards
-// this to the real Jellyfin server and injects the admin token, so the
-// client bundle never contains it.
-const apiBase = '/jellyfin';
-
-// With no accessToken, the SDK still sends `Authorization: ... Token=""`
-// on every request; the proxy overwrites that Authorization header outright
-// with one carrying the real token, so this empty one never reaches Jellyfin.
-const api = jellyfin.createApi(apiBase);
-
-const itemsApi = getItemsApi(api);
-const updateApi = getItemUpdateApi(api);
-const systemApi = getSystemApi(api);
-const userApi = getUserApi(api);
-const userViewsApi = getUserViewsApi(api);
+const { itemsApi, updateApi, systemApi, userApi, userViewsApi, imageUrl: primaryImageUrl } = await createApis();
 const itemUpdater = new ItemFieldUpdater(itemsApi, updateApi, () => currentUserId);
 
 const editableItemTypes = [BaseItemKind.Movie, BaseItemKind.Series, BaseItemKind.BoxSet, BaseItemKind.Video] as BaseItemKind[];
@@ -438,7 +414,7 @@ function renderGrid(itemsToRender: MediaItem[]) {
 
         let imgHtml = `<div class="media-no-image">No Image</div>`;
         if (item.ImageTags && item.ImageTags.Primary) {
-            const imageUrl = `${apiBase}/Items/${item.Id}/Images/Primary?tag=${item.ImageTags.Primary}&maxWidth=400`;
+            const imageUrl = primaryImageUrl(item.Id, item.ImageTags.Primary, 400);
             imgHtml = `<img src="${imageUrl}" class="media-image" loading="lazy" />`;
         }
 
@@ -642,7 +618,7 @@ function renderSidebarEditor(valueCounts: Record<string, number>) {
                 ${selectedItems.map(item => {
         let thumbHtml = `<div class="selected-item-thumb-placeholder">${escapeHtml(item.Type?.charAt(0) ?? '?')}</div>`;
         if (item.ImageTags && item.ImageTags.Primary) {
-            const thumbUrl = `${apiBase}/Items/${item.Id}/Images/Primary?tag=${item.ImageTags.Primary}&maxWidth=80`;
+            const thumbUrl = primaryImageUrl(item.Id, item.ImageTags.Primary, 80);
             thumbHtml = `<img src="${thumbUrl}" class="selected-item-thumb-img" />`;
         }
         return `
