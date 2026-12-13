@@ -1,4 +1,4 @@
-import { BaseItemKind, ItemFields } from '@jellyfin/sdk/lib/generated-client/models';
+import { BaseItemKind, CollectionType, ItemFields } from '@jellyfin/sdk/lib/generated-client/models';
 import { createApis } from './create-apis';
 import type { EditField } from './edit-field';
 import { escapeHtml } from './html';
@@ -301,7 +301,7 @@ async function fetchItems() {
 
     try {
         const viewsRes = await userViewsApi.getUserViews({ userId: currentUserId });
-        const views = (viewsRes.data.Items || []).filter(v => v.Id && v.Name);
+        const views = (viewsRes.data.Items || []).filter(v => v.Id && v.Name && v.CollectionType !== CollectionType.Folders);
 
         sourceLibraries = views.map(v => ({
             id: v.Id as string,
@@ -351,6 +351,11 @@ async function fetchItems() {
         }
 
         allItems = Array.from(allItemsById.values());
+        if (sourceLibraries.length > 0) {
+            const usedLibraryIds = new Set(allItems.map(item => item.SourceLibraryId));
+            sourceLibraries = sourceLibraries.filter(library => usedLibraryIds.has(library.id));
+            renderSourceLibraryOptions();
+        }
         renderParentalRatingFilterOptions();
         renderTagFilterPanel();
 

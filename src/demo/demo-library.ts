@@ -6,6 +6,7 @@ import { SeededRandom } from './seeded-random';
 export type DemoView = {
     Id: string;
     Name: string;
+    CollectionType?: string;
 };
 
 const adjectives = [
@@ -24,7 +25,8 @@ const ratings = ['G', 'PG', 'PG-13', 'R', 'TV-14', 'TV-MA'];
 export class DemoLibrary {
     readonly views: DemoView[] = [
         { Id: 'demo-view-movies', Name: 'Movies' },
-        { Id: 'demo-view-series', Name: 'Series' }
+        { Id: 'demo-view-series', Name: 'Series' },
+        { Id: 'demo-view-folders', Name: 'Folders', CollectionType: 'folders' }
     ];
 
     readonly items: MediaItem[] = [];
