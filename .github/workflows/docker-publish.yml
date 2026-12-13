@@ -50,8 +50,15 @@ jobs:
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           k=0
-          while docker buildx imagetools inspect "${image}:pr-${PR_NUMBER}.${k}" >/dev/null 2>&1; do
-            k=$((k + 1))
+          while true; do
+            if out=$(docker buildx imagetools inspect "${image}:pr-${PR_NUMBER}.${k}" 2>&1); then
+              k=$((k + 1))
+            elif grep -qi 'not found' <<<"$out"; then
+              break
+            else
+              echo "$out" >&2
+              exit 1
+            fi
           done
           echo "k=${k}" >> "$GITHUB_OUTPUT"
 
