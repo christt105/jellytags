@@ -6,6 +6,15 @@ import { SeededRandom } from './seeded-random';
 export type DemoView = {
     Id: string;
     Name: string;
+    CollectionType?: string;
+};
+
+export type DemoFolder = {
+    Id: string;
+    Name: string;
+    ParentId: string;
+    Type: BaseItemKind;
+    LibraryId: string;
 };
 
 const adjectives = [
@@ -24,25 +33,67 @@ const ratings = ['G', 'PG', 'PG-13', 'R', 'TV-14', 'TV-MA'];
 export class DemoLibrary {
     readonly views: DemoView[] = [
         { Id: 'demo-view-movies', Name: 'Movies' },
-        { Id: 'demo-view-series', Name: 'Series' }
+        { Id: 'demo-view-series', Name: 'Series' },
+        { Id: 'demo-view-folders', Name: 'Folders', CollectionType: 'folders' }
     ];
+
+    readonly folders: DemoFolder[] = [
+        { Id: 'demo-root-movies', Name: 'Movies', ParentId: 'demo-root', Type: BaseItemKind.Folder, LibraryId: 'demo-view-movies' },
+        { Id: 'demo-root-series', Name: 'Series', ParentId: 'demo-root', Type: BaseItemKind.Folder, LibraryId: 'demo-view-series' },
+        { Id: 'demo-folder-action', Name: 'Action', ParentId: 'demo-root-movies', Type: BaseItemKind.Folder, LibraryId: 'demo-view-movies' },
+        { Id: 'demo-folder-classics', Name: 'Classics', ParentId: 'demo-folder-action', Type: BaseItemKind.Folder, LibraryId: 'demo-view-movies' },
+        { Id: 'demo-folder-comedy', Name: 'Comedy', ParentId: 'demo-root-movies', Type: BaseItemKind.Folder, LibraryId: 'demo-view-movies' },
+        { Id: 'demo-folder-drama', Name: 'Drama', ParentId: 'demo-root-movies', Type: BaseItemKind.Folder, LibraryId: 'demo-view-movies' },
+        { Id: 'demo-folder-single', Name: 'Solitary Harbor (2019) [tmdbid-1001]', ParentId: 'demo-root-movies', Type: BaseItemKind.Folder, LibraryId: 'demo-view-movies' },
+        { Id: 'demo-folder-empty', Name: 'Empty Signal (2021) [tmdbid-1002]', ParentId: 'demo-root-movies', Type: BaseItemKind.Folder, LibraryId: 'demo-view-movies' }
+    ];
+
+    private readonly genreFolderIds = ['demo-folder-action', 'demo-folder-classics', 'demo-folder-comedy', 'demo-folder-drama'];
 
     readonly items: MediaItem[] = [];
     readonly tags: string[];
+    private readonly itemFolders = new Map<string, string>();
 
     constructor(movieCount = 400, seriesCount = 80, boxSetCount = 12) {
         const random = new SeededRandom(2214);
         const demoTags = new DemoTags(random);
         this.tags = demoTags.all();
 
-        this.addItems(random, demoTags, BaseItemKind.Movie, movieCount, 'movie');
-        this.addItems(random, demoTags, BaseItemKind.Series, seriesCount, 'series');
+        this.addItems(random, demoTags, BaseItemKind.Movie, movieCount, 'movie', this.genreFolderIds);
+        this.addItems(random, demoTags, BaseItemKind.Series, seriesCount, 'series', ['demo-root-series']);
         this.addItems(random, demoTags, BaseItemKind.BoxSet, boxSetCount, 'movie');
+        this.addItems(random, demoTags, BaseItemKind.Movie, 1, 'movie', ['demo-folder-single'], movieCount);
     }
 
-    private addItems(random: SeededRandom, demoTags: DemoTags, type: BaseItemKind, count: number, viewKind: 'movie' | 'series') {
+    itemCountUnder(folderId: string): number {
+        const folderIds = this.folderIdsUnder(folderId);
+        return this.items.filter(item => folderIds.has(this.folderOf(item.Id) ?? '')).length;
+    }
+
+    childCountOf(folderId: string): number {
+        return this.folders.filter(folder => folder.ParentId === folderId).length
+            + this.items.filter(item => this.folderOf(item.Id) === folderId).length;
+    }
+
+    folderIdsUnder(folderId: string): Set<string> {
+        const result = new Set<string>();
+        if (!this.folders.some(folder => folder.Id === folderId)) return result;
+        const pending = [folderId];
+        while (pending.length > 0) {
+            const current = pending.pop() as string;
+            result.add(current);
+            this.folders.filter(folder => folder.ParentId === current).forEach(folder => pending.push(folder.Id));
+        }
+        return result;
+    }
+
+    folderOf(itemId: string): string | undefined {
+        return this.itemFolders.get(itemId);
+    }
+
+    private addItems(random: SeededRandom, demoTags: DemoTags, type: BaseItemKind, count: number, viewKind: 'movie' | 'series', folderIds: string[] = [], startIndex = 0) {
         const view = viewKind === 'movie' ? this.views[0] : this.views[1];
-        for (let i = 0; i < count; i++) {
+        for (let i = startIndex; i < startIndex + count; i++) {
             const id = `demo-${type.toLowerCase()}-${i}`;
             const year = 1960 + random.int(65);
             const name = `${random.pick(adjectives)} ${random.pick(nouns)} ${i + 1}`;
@@ -58,6 +109,7 @@ export class DemoLibrary {
                 ImageTags: random.int(12) === 0 ? undefined : { Primary: `${id}-poster` },
                 SourceLibraryId: view.Id
             });
+            if (folderIds.length > 0) this.itemFolders.set(id, folderIds[(i - startIndex) % folderIds.length]);
         }
     }
 }

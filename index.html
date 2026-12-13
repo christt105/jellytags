@@ -38,6 +38,9 @@
         <select id="source-library-select" class="glass-input sort-select-field source-library-select-field">
           <option value="all" selected>All Libraries</option>
         </select>
+        <select id="folder-select" class="glass-input sort-select-field folder-select-field" aria-label="Folder" style="display: none;">
+          <option value="all" selected>All Folders</option>
+        </select>
         <select id="parental-rating-select" class="glass-input sort-select-field rating-select-field">
           <option value="all" selected>All Parental Ratings</option>
         </select>
@@ -71,6 +74,7 @@
 
     <div class="main-layout">
       <div class="main-content">
+        <div id="folder-breadcrumb" class="folder-breadcrumb" style="display: none;"></div>
         <div id="loading-indicator" class="loading-indicator">
           <h3>Loading your library...</h3>
         </div>
