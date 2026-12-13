@@ -6,19 +6,52 @@ export type LibraryFolder = {
     depth: number;
 };
 
+export type FolderSource = {
+    id: string;
+    name: string;
+    parentId: string | null;
+    libraryId: string;
+    itemCount: number;
+};
+
+const minimumItemsInLeafFolder = 2;
+
 export class FolderTree {
     private readonly byId = new Map<string, LibraryFolder>();
     private readonly children = new Map<string, LibraryFolder[]>();
     private readonly libraryIds: string[] = [];
 
-    constructor(folders: Omit<LibraryFolder, 'depth'>[] = []) {
-        folders.forEach(folder => this.byId.set(folder.id, { ...folder, depth: 0 }));
-        this.byId.forEach(folder => {
-            if (folder.parentId !== null && !this.byId.has(folder.parentId)) folder.parentId = null;
+    constructor(sources: FolderSource[] = []) {
+        const sourceIds = new Set(sources.map(source => source.id));
+        const physicalRootIds = new Set(sources
+            .filter(source => source.parentId === null || !sourceIds.has(source.parentId))
+            .map(source => source.id));
+        const candidates = sources
+            .filter(source => !physicalRootIds.has(source.id))
+            .map(source => ({ ...source, parentId: physicalRootIds.has(source.parentId as string) ? null : source.parentId }));
+
+        const candidateChildren = new Map<string, FolderSource[]>();
+        candidates.forEach(source => {
+            const key = source.parentId ?? source.libraryId;
+            candidateChildren.set(key, [...(candidateChildren.get(key) ?? []), source]);
+        });
+
+        const visible = new Map<string, boolean>();
+        const isVisible = (source: FolderSource): boolean => {
+            const known = visible.get(source.id);
+            if (known !== undefined) return known;
+            visible.set(source.id, false);
+            const hasVisibleChild = (candidateChildren.get(source.id) ?? []).filter(isVisible).length > 0;
+            const result = hasVisibleChild || source.itemCount >= minimumItemsInLeafFolder;
+            visible.set(source.id, result);
+            return result;
+        };
+
+        candidates.filter(isVisible).forEach(source => {
+            const folder: LibraryFolder = { id: source.id, name: source.name, parentId: source.parentId, libraryId: source.libraryId, depth: 0 };
+            this.byId.set(folder.id, folder);
             const key = folder.parentId ?? folder.libraryId;
-            const siblings = this.children.get(key) ?? [];
-            siblings.push(folder);
-            this.children.set(key, siblings);
+            this.children.set(key, [...(this.children.get(key) ?? []), folder]);
             if (!this.libraryIds.includes(folder.libraryId)) this.libraryIds.push(folder.libraryId);
         });
         this.libraryIds.forEach(libraryId => this.assignDepth(libraryId, 0, new Set()));

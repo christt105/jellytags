@@ -66,7 +66,14 @@ export class DemoApis {
     private queryFolders(query: ItemsQuery): BaseItemDto[] {
         return this.library.folders
             .filter(folder => folder.LibraryId === query.parentId)
-            .map(({ Id, Name, ParentId, Type }) => ({ Id, Name, ParentId, Type }));
+            .map(({ Id, Name, ParentId, Type }) => ({
+                Id,
+                Name,
+                ParentId,
+                Type,
+                ChildCount: this.library.childCountOf(Id),
+                RecursiveItemCount: this.library.itemCountUnder(Id)
+            }));
     }
 
     private queryItems(query: ItemsQuery): MediaItem[] {

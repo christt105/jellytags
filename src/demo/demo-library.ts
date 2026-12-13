@@ -38,11 +38,17 @@ export class DemoLibrary {
     ];
 
     readonly folders: DemoFolder[] = [
+        { Id: 'demo-root-movies', Name: 'Movies', ParentId: 'demo-root', Type: BaseItemKind.Folder, LibraryId: 'demo-view-movies' },
+        { Id: 'demo-root-series', Name: 'Series', ParentId: 'demo-root', Type: BaseItemKind.Folder, LibraryId: 'demo-view-series' },
         { Id: 'demo-folder-action', Name: 'Action', ParentId: 'demo-root-movies', Type: BaseItemKind.Folder, LibraryId: 'demo-view-movies' },
         { Id: 'demo-folder-classics', Name: 'Classics', ParentId: 'demo-folder-action', Type: BaseItemKind.Folder, LibraryId: 'demo-view-movies' },
         { Id: 'demo-folder-comedy', Name: 'Comedy', ParentId: 'demo-root-movies', Type: BaseItemKind.Folder, LibraryId: 'demo-view-movies' },
-        { Id: 'demo-folder-drama', Name: 'Drama', ParentId: 'demo-root-movies', Type: BaseItemKind.Folder, LibraryId: 'demo-view-movies' }
+        { Id: 'demo-folder-drama', Name: 'Drama', ParentId: 'demo-root-movies', Type: BaseItemKind.Folder, LibraryId: 'demo-view-movies' },
+        { Id: 'demo-folder-single', Name: 'Solitary Harbor (2019) [tmdbid-1001]', ParentId: 'demo-root-movies', Type: BaseItemKind.Folder, LibraryId: 'demo-view-movies' },
+        { Id: 'demo-folder-empty', Name: 'Empty Signal (2021) [tmdbid-1002]', ParentId: 'demo-root-movies', Type: BaseItemKind.Folder, LibraryId: 'demo-view-movies' }
     ];
+
+    private readonly genreFolderIds = ['demo-folder-action', 'demo-folder-classics', 'demo-folder-comedy', 'demo-folder-drama'];
 
     readonly items: MediaItem[] = [];
     readonly tags: string[];
@@ -53,9 +59,20 @@ export class DemoLibrary {
         const demoTags = new DemoTags(random);
         this.tags = demoTags.all();
 
-        this.addItems(random, demoTags, BaseItemKind.Movie, movieCount, 'movie');
-        this.addItems(random, demoTags, BaseItemKind.Series, seriesCount, 'series');
+        this.addItems(random, demoTags, BaseItemKind.Movie, movieCount, 'movie', this.genreFolderIds);
+        this.addItems(random, demoTags, BaseItemKind.Series, seriesCount, 'series', ['demo-root-series']);
         this.addItems(random, demoTags, BaseItemKind.BoxSet, boxSetCount, 'movie');
+        this.addItems(random, demoTags, BaseItemKind.Movie, 1, 'movie', ['demo-folder-single'], movieCount);
+    }
+
+    itemCountUnder(folderId: string): number {
+        const folderIds = this.folderIdsUnder(folderId);
+        return this.items.filter(item => folderIds.has(this.folderOf(item.Id) ?? '')).length;
+    }
+
+    childCountOf(folderId: string): number {
+        return this.folders.filter(folder => folder.ParentId === folderId).length
+            + this.items.filter(item => this.folderOf(item.Id) === folderId).length;
     }
 
     folderIdsUnder(folderId: string): Set<string> {
@@ -74,9 +91,9 @@ export class DemoLibrary {
         return this.itemFolders.get(itemId);
     }
 
-    private addItems(random: SeededRandom, demoTags: DemoTags, type: BaseItemKind, count: number, viewKind: 'movie' | 'series') {
+    private addItems(random: SeededRandom, demoTags: DemoTags, type: BaseItemKind, count: number, viewKind: 'movie' | 'series', folderIds: string[] = [], startIndex = 0) {
         const view = viewKind === 'movie' ? this.views[0] : this.views[1];
-        for (let i = 0; i < count; i++) {
+        for (let i = startIndex; i < startIndex + count; i++) {
             const id = `demo-${type.toLowerCase()}-${i}`;
             const year = 1960 + random.int(65);
             const name = `${random.pick(adjectives)} ${random.pick(nouns)} ${i + 1}`;
@@ -92,7 +109,7 @@ export class DemoLibrary {
                 ImageTags: random.int(12) === 0 ? undefined : { Primary: `${id}-poster` },
                 SourceLibraryId: view.Id
             });
-            if (type === BaseItemKind.Movie) this.itemFolders.set(id, this.folders[i % this.folders.length].Id);
+            if (folderIds.length > 0) this.itemFolders.set(id, folderIds[(i - startIndex) % folderIds.length]);
         }
     }
 }

@@ -1,7 +1,7 @@
 import { BaseItemKind, CollectionType, ItemFields, ItemSortBy } from '@jellyfin/sdk/lib/generated-client/models';
 import { createApis } from './create-apis';
 import type { EditField } from './edit-field';
-import { FolderTree, type LibraryFolder } from './folder-tree';
+import { FolderTree, type FolderSource } from './folder-tree';
 import { escapeHtml } from './html';
 import { ItemFieldUpdater } from './item-update';
 import type { MediaItem } from './media-item';
@@ -323,7 +323,7 @@ async function fetchItems() {
         renderSourceLibraryOptions();
 
         const allItemsById = new Map<string, MediaItem>();
-        let loadedFolders: Omit<LibraryFolder, 'depth'>[] = [];
+        let loadedFolders: FolderSource[] = [];
 
         if (sourceLibraries.length === 0) {
             const fallbackRes = await itemsApi.getItems({
@@ -354,18 +354,17 @@ async function fetchItems() {
                         parentId: library.id,
                         recursive: true,
                         includeItemTypes: [BaseItemKind.Folder],
-                        fields: [ItemFields.ParentId],
+                        fields: [ItemFields.ParentId, ItemFields.ChildCount, ItemFields.RecursiveItemCount],
                         sortBy: [ItemSortBy.SortName]
                     })
                 ]);
 
-                const folderDtos = (foldersRes.data.Items || []).filter(folder => folder.Id);
-                const folderIds = new Set(folderDtos.map(folder => folder.Id as string));
-                const folders = folderDtos.map(folder => ({
+                const folders = (foldersRes.data.Items || []).filter(folder => folder.Id).map(folder => ({
                     id: folder.Id as string,
                     name: folder.Name || '',
-                    parentId: folder.ParentId && folderIds.has(folder.ParentId) ? folder.ParentId : null,
-                    libraryId: library.id
+                    parentId: folder.ParentId || null,
+                    libraryId: library.id,
+                    itemCount: folder.RecursiveItemCount ?? folder.ChildCount ?? 0
                 }));
 
                 const items = (res.data.Items || []).map(item => ({
