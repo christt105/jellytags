@@ -1,6 +1,7 @@
-import { BaseItemKind, CollectionType, ItemFields } from '@jellyfin/sdk/lib/generated-client/models';
+import { BaseItemKind, CollectionType, ItemFields, ItemSortBy } from '@jellyfin/sdk/lib/generated-client/models';
 import { createApis } from './create-apis';
 import type { EditField } from './edit-field';
+import { FolderTree, type LibraryFolder } from './folder-tree';
 import { escapeHtml } from './html';
 import { ItemFieldUpdater } from './item-update';
 import type { MediaItem } from './media-item';
@@ -21,6 +22,11 @@ type SourceLibrary = {
 let allItems: MediaItem[] = [];
 let filteredItems: MediaItem[] = [];
 let sourceLibraries: SourceLibrary[] = [];
+let folderTree = new FolderTree();
+let selectedFolderId = 'all';
+let folderMembersCache = new Map<string, Set<string>>();
+let pendingFolderLoads = new Set<string>();
+let folderGeneration = 0;
 let selectedIds = new Set<string>();
 let currentUserId = '';
 let proposedTags: string[] = [];
@@ -57,6 +63,8 @@ const refreshBtn = document.getElementById('refresh-btn') as HTMLButtonElement;
 const selectAllBtn = document.getElementById('select-all-btn') as HTMLButtonElement;
 const sortSelect = document.getElementById('sort-select') as HTMLSelectElement;
 const sourceLibrarySelect = document.getElementById('source-library-select') as HTMLSelectElement;
+const folderSelect = document.getElementById('folder-select') as HTMLSelectElement;
+const folderBreadcrumb = document.getElementById('folder-breadcrumb') as HTMLDivElement;
 const parentalRatingSelect = document.getElementById('parental-rating-select') as HTMLSelectElement;
 const sidebarToggle = document.getElementById('sidebar-toggle') as HTMLButtonElement;
 const sidebarClose = document.getElementById('sidebar-close') as HTMLButtonElement;
@@ -296,8 +304,13 @@ async function init() {
 }
 
 async function fetchItems() {
+    loadingEl.innerHTML = `<h3>Loading your library...</h3>`;
     loadingEl.style.display = 'flex';
     gridEl.style.display = 'none';
+    folderGeneration++;
+    folderMembersCache = new Map();
+    pendingFolderLoads = new Set();
+    folderTree = new FolderTree();
 
     try {
         const viewsRes = await userViewsApi.getUserViews({ userId: currentUserId });
@@ -310,6 +323,7 @@ async function fetchItems() {
         renderSourceLibraryOptions();
 
         const allItemsById = new Map<string, MediaItem>();
+        let loadedFolders: Omit<LibraryFolder, 'depth'>[] = [];
 
         if (sourceLibraries.length === 0) {
             const fallbackRes = await itemsApi.getItems({
@@ -325,24 +339,47 @@ async function fetchItems() {
                 allItemsById.set(item.Id, item as MediaItem);
             });
         } else {
-            const libraryItemResults = await Promise.all(sourceLibraries.map(async (library) => {
-                const res = await itemsApi.getItems({
-                    userId: currentUserId,
-                    parentId: library.id,
-                    recursive: true,
-                    collapseBoxSetItems: false,
-                    includeItemTypes: editableItemTypes,
-                    fields: [ItemFields.Tags, ItemFields.Genres, ItemFields.DateCreated] as ItemFields[]
-                });
+            const libraryResults = await Promise.all(sourceLibraries.map(async (library) => {
+                const [res, foldersRes] = await Promise.all([
+                    itemsApi.getItems({
+                        userId: currentUserId,
+                        parentId: library.id,
+                        recursive: true,
+                        collapseBoxSetItems: false,
+                        includeItemTypes: editableItemTypes,
+                        fields: [ItemFields.Tags, ItemFields.Genres, ItemFields.DateCreated] as ItemFields[]
+                    }),
+                    itemsApi.getItems({
+                        userId: currentUserId,
+                        parentId: library.id,
+                        recursive: true,
+                        includeItemTypes: [BaseItemKind.Folder],
+                        fields: [ItemFields.ParentId],
+                        sortBy: [ItemSortBy.SortName]
+                    })
+                ]);
 
-                return (res.data.Items || []).map(item => ({
+                const folderDtos = (foldersRes.data.Items || []).filter(folder => folder.Id);
+                const folderIds = new Set(folderDtos.map(folder => folder.Id as string));
+                const folders = folderDtos.map(folder => ({
+                    id: folder.Id as string,
+                    name: folder.Name || '',
+                    parentId: folder.ParentId && folderIds.has(folder.ParentId) ? folder.ParentId : null,
+                    libraryId: library.id
+                }));
+
+                const items = (res.data.Items || []).map(item => ({
                     ...(item as MediaItem),
                     SourceLibraryId: library.id,
                     SourceLibraryName: library.name
                 }));
+
+                return { items, folders };
             }));
 
-            libraryItemResults.flat().forEach(item => {
+            loadedFolders = libraryResults.flatMap(result => result.folders);
+
+            libraryResults.flatMap(result => result.items).forEach(item => {
                 if (!item.Id) return;
                 if (!allItemsById.has(item.Id)) {
                     allItemsById.set(item.Id, item);
@@ -356,6 +393,9 @@ async function fetchItems() {
             sourceLibraries = sourceLibraries.filter(library => usedLibraryIds.has(library.id));
             renderSourceLibraryOptions();
         }
+        const libraryIds = new Set(sourceLibraries.map(library => library.id));
+        folderTree = new FolderTree(loadedFolders.filter(folder => libraryIds.has(folder.libraryId)));
+        renderFolderOptions();
         renderParentalRatingFilterOptions();
         renderTagFilterPanel();
 
@@ -376,6 +416,86 @@ function renderSourceLibraryOptions() {
 
     const canRestoreSelection = sourceLibraries.some(library => library.id === previousValue);
     sourceLibrarySelect.value = canRestoreSelection ? previousValue : 'all';
+}
+
+function renderFolderOptions() {
+    const libraryId = sourceLibrarySelect.value;
+    const folders = folderTree.flattenForSelect(libraryId);
+    const libraryNames = new Map(sourceLibraries.map(library => [library.id, library.name]));
+
+    if (!folders.some(folder => folder.id === selectedFolderId)) {
+        selectedFolderId = 'all';
+    }
+
+    folderSelect.innerHTML = `
+        <option value="all">All Folders</option>
+        ${folders.map(folder => {
+            const indent = '\u00a0'.repeat(folder.depth * 4);
+            const libraryPrefix = libraryId === 'all' ? `${libraryNames.get(folder.libraryId) ?? ''} › ` : '';
+            return `<option value="${escapeHtml(folder.id)}">${indent}${escapeHtml(libraryPrefix + folder.name)}</option>`;
+        }).join('')}
+    `;
+    folderSelect.value = selectedFolderId;
+    folderSelect.style.display = folders.length === 0 ? 'none' : '';
+}
+
+function selectFolder(folderId: string) {
+    selectedFolderId = folderId;
+    renderFolderOptions();
+    filterAndRender();
+}
+
+function renderFolderBreadcrumb() {
+    const folder = folderTree.get(selectedFolderId);
+    if (!folder) {
+        folderBreadcrumb.style.display = 'none';
+        folderBreadcrumb.innerHTML = '';
+        return;
+    }
+
+    const libraryName = sourceLibraries.find(library => library.id === folder.libraryId)?.name ?? '';
+    const crumbs = [
+        `<button type="button" class="folder-crumb" data-folder-library="${escapeHtml(folder.libraryId)}">${escapeHtml(libraryName)}</button>`,
+        ...folderTree.pathTo(folder.id).map(step => {
+            const current = step.id === folder.id ? ' aria-current="page"' : '';
+            return `<button type="button" class="folder-crumb" data-folder-nav="${escapeHtml(step.id)}"${current}>${escapeHtml(step.name)}</button>`;
+        })
+    ];
+    const chips = folderTree.childrenOf(folder.id).map(child =>
+        `<button type="button" class="tag-filter-chip folder-chip" data-folder-nav="${escapeHtml(child.id)}">${escapeHtml(child.name)}</button>`
+    );
+
+    folderBreadcrumb.innerHTML = `
+        <nav class="folder-breadcrumb-path" aria-label="Folder path">${crumbs.join('<span class="folder-crumb-sep" aria-hidden="true">›</span>')}</nav>
+        ${chips.length > 0 ? `<div class="folder-chips">${chips.join('')}</div>` : ''}
+    `;
+    folderBreadcrumb.style.display = 'flex';
+}
+
+async function loadFolderMembers(folderId: string) {
+    if (pendingFolderLoads.has(folderId)) return;
+    pendingFolderLoads.add(folderId);
+    const generation = folderGeneration;
+
+    try {
+        const res = await itemsApi.getItems({
+            userId: currentUserId,
+            parentId: folderId,
+            recursive: true,
+            collapseBoxSetItems: false,
+            includeItemTypes: editableItemTypes
+        });
+        if (generation !== folderGeneration) return;
+        folderMembersCache.set(folderId, new Set((res.data.Items || []).map(item => item.Id as string)));
+        if (selectedFolderId === folderId) filterAndRender();
+    } catch (err) {
+        console.error(err);
+        if (generation === folderGeneration && selectedFolderId === folderId) {
+            loadingEl.innerHTML = `<h3 class="error-message">Error loading folder. Check console.</h3>`;
+        }
+    } finally {
+        if (generation === folderGeneration) pendingFolderLoads.delete(folderId);
+    }
 }
 
 function renderParentalRatingFilterOptions() {
@@ -470,6 +590,18 @@ function selectAllFiltered() {
 }
 
 function filterAndRender() {
+    renderFolderBreadcrumb();
+
+    const folderMembers = selectedFolderId === 'all' ? null : folderMembersCache.get(selectedFolderId);
+    if (selectedFolderId !== 'all' && !folderMembers) {
+        filteredItems = [];
+        gridEl.style.display = 'none';
+        loadingEl.innerHTML = `<h3>Loading folder...</h3>`;
+        loadingEl.style.display = 'flex';
+        loadFolderMembers(selectedFolderId);
+        return;
+    }
+
     const q = searchInput.value.toLowerCase();
     const selectedLibraryId = sourceLibrarySelect.value;
     const selectedParentalRating = parentalRatingSelect.value;
@@ -477,6 +609,7 @@ function filterAndRender() {
     let filtered = allItems.filter(i => {
         const itemTags = i.Tags || [];
         return (selectedLibraryId === 'all' || i.SourceLibraryId === selectedLibraryId) &&
+            (!folderMembers || folderMembers.has(i.Id)) &&
             (selectedParentalRating === 'all' || (i.OfficialRating || '').trim() === selectedParentalRating) &&
             (
                 (i.Name || '').toLowerCase().includes(q) ||
@@ -772,7 +905,23 @@ searchInput.addEventListener('input', filterAndRender);
 refreshBtn.addEventListener('click', fetchItems);
 selectAllBtn.addEventListener('click', selectAllFiltered);
 sortSelect.addEventListener('change', filterAndRender);
-sourceLibrarySelect.addEventListener('change', filterAndRender);
+sourceLibrarySelect.addEventListener('change', () => {
+    renderFolderOptions();
+    filterAndRender();
+});
+folderSelect.addEventListener('change', () => selectFolder(folderSelect.value));
+folderBreadcrumb.addEventListener('click', (e) => {
+    const target = (e.target as HTMLElement).closest('button');
+    if (!target) return;
+    const libraryId = target.getAttribute('data-folder-library');
+    if (libraryId) {
+        sourceLibrarySelect.value = libraryId;
+        selectFolder('all');
+        return;
+    }
+    const folderId = target.getAttribute('data-folder-nav');
+    if (folderId) selectFolder(folderId);
+});
 parentalRatingSelect.addEventListener('change', filterAndRender);
 
 // Boot

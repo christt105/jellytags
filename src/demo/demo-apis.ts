@@ -1,4 +1,4 @@
-import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models';
+import { BaseItemKind, type BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models';
 import type { ItemsApi } from '@jellyfin/sdk/lib/generated-client/api/items-api';
 import type { ItemUpdateApi } from '@jellyfin/sdk/lib/generated-client/api/item-update-api';
 import type { SystemApi } from '@jellyfin/sdk/lib/generated-client/api/system-api';
@@ -12,6 +12,7 @@ import { DemoPoster } from './demo-poster';
 type ItemsQuery = {
     ids?: string[];
     parentId?: string;
+    includeItemTypes?: BaseItemKind[];
 };
 
 type UpdateRequest = {
@@ -20,13 +21,21 @@ type UpdateRequest = {
 };
 
 const demoUserId = 'demo-user';
+const folderQueryDelayMs = 400;
 
 export class DemoApis {
     private readonly library = new DemoLibrary();
 
     create(): JellyfinApis {
         const itemsApi = {
-            getItems: async (query: ItemsQuery = {}) => ({ data: { Items: this.queryItems(query) } })
+            getItems: async (query: ItemsQuery = {}) => {
+                if (this.library.folderIdsUnder(query.parentId ?? '').size > 0) {
+                    await new Promise(resolve => setTimeout(resolve, folderQueryDelayMs));
+                }
+                return {
+                    data: { Items: query.includeItemTypes?.includes(BaseItemKind.Folder) ? this.queryFolders(query) : this.queryItems(query) }
+                };
+            }
         };
         const updateApi = {
             updateItem: async (request: UpdateRequest) => {
@@ -54,9 +63,17 @@ export class DemoApis {
         };
     }
 
+    private queryFolders(query: ItemsQuery): BaseItemDto[] {
+        return this.library.folders
+            .filter(folder => folder.LibraryId === query.parentId)
+            .map(({ Id, Name, ParentId, Type }) => ({ Id, Name, ParentId, Type }));
+    }
+
     private queryItems(query: ItemsQuery): MediaItem[] {
+        const folderIds = query.parentId ? this.library.folderIdsUnder(query.parentId) : new Set<string>();
         const matches = this.library.items.filter(item => {
             if (query.ids) return query.ids.includes(item.Id);
+            if (folderIds.size > 0) return folderIds.has(this.library.folderOf(item.Id) ?? '');
             if (query.parentId) return item.SourceLibraryId === query.parentId;
             return true;
         });

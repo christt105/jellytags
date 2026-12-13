@@ -9,6 +9,14 @@ export type DemoView = {
     CollectionType?: string;
 };
 
+export type DemoFolder = {
+    Id: string;
+    Name: string;
+    ParentId: string;
+    Type: BaseItemKind;
+    LibraryId: string;
+};
+
 const adjectives = [
     'Silent', 'Crimson', 'Last', 'Hidden', 'Broken', 'Golden', 'Midnight', 'Electric', 'Forgotten', 'Burning',
     'Distant', 'Hollow', 'Savage', 'Gentle', 'Neon', 'Frozen', 'Wandering', 'Secret', 'Endless', 'Iron'
@@ -29,8 +37,16 @@ export class DemoLibrary {
         { Id: 'demo-view-folders', Name: 'Folders', CollectionType: 'folders' }
     ];
 
+    readonly folders: DemoFolder[] = [
+        { Id: 'demo-folder-action', Name: 'Action', ParentId: 'demo-root-movies', Type: BaseItemKind.Folder, LibraryId: 'demo-view-movies' },
+        { Id: 'demo-folder-classics', Name: 'Classics', ParentId: 'demo-folder-action', Type: BaseItemKind.Folder, LibraryId: 'demo-view-movies' },
+        { Id: 'demo-folder-comedy', Name: 'Comedy', ParentId: 'demo-root-movies', Type: BaseItemKind.Folder, LibraryId: 'demo-view-movies' },
+        { Id: 'demo-folder-drama', Name: 'Drama', ParentId: 'demo-root-movies', Type: BaseItemKind.Folder, LibraryId: 'demo-view-movies' }
+    ];
+
     readonly items: MediaItem[] = [];
     readonly tags: string[];
+    private readonly itemFolders = new Map<string, string>();
 
     constructor(movieCount = 400, seriesCount = 80, boxSetCount = 12) {
         const random = new SeededRandom(2214);
@@ -40,6 +56,22 @@ export class DemoLibrary {
         this.addItems(random, demoTags, BaseItemKind.Movie, movieCount, 'movie');
         this.addItems(random, demoTags, BaseItemKind.Series, seriesCount, 'series');
         this.addItems(random, demoTags, BaseItemKind.BoxSet, boxSetCount, 'movie');
+    }
+
+    folderIdsUnder(folderId: string): Set<string> {
+        const result = new Set<string>();
+        if (!this.folders.some(folder => folder.Id === folderId)) return result;
+        const pending = [folderId];
+        while (pending.length > 0) {
+            const current = pending.pop() as string;
+            result.add(current);
+            this.folders.filter(folder => folder.ParentId === current).forEach(folder => pending.push(folder.Id));
+        }
+        return result;
+    }
+
+    folderOf(itemId: string): string | undefined {
+        return this.itemFolders.get(itemId);
     }
 
     private addItems(random: SeededRandom, demoTags: DemoTags, type: BaseItemKind, count: number, viewKind: 'movie' | 'series') {
@@ -60,6 +92,7 @@ export class DemoLibrary {
                 ImageTags: random.int(12) === 0 ? undefined : { Primary: `${id}-poster` },
                 SourceLibraryId: view.Id
             });
+            if (type === BaseItemKind.Movie) this.itemFolders.set(id, this.folders[i % this.folders.length].Id);
         }
     }
 }
