@@ -356,10 +356,13 @@ async function fetchItems() {
                         includeItemTypes: [BaseItemKind.Folder],
                         fields: [ItemFields.ParentId, ItemFields.ChildCount, ItemFields.RecursiveItemCount],
                         sortBy: [ItemSortBy.SortName]
+                    }).catch(err => {
+                        console.error(`Could not load folders for library ${library.name}.`, err);
+                        return null;
                     })
                 ]);
 
-                const folders = (foldersRes.data.Items || []).filter(folder => folder.Id).map(folder => ({
+                const folders = (foldersRes?.data.Items || []).filter(folder => folder.Id).map(folder => ({
                     id: folder.Id as string,
                     name: folder.Name || '',
                     parentId: folder.ParentId || null,

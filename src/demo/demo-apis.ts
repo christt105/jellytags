@@ -22,6 +22,7 @@ type UpdateRequest = {
 
 const demoUserId = 'demo-user';
 const folderQueryDelayMs = 400;
+const failFoldersParam = 'demo-fail-folders';
 
 export class DemoApis {
     private readonly library = new DemoLibrary();
@@ -32,9 +33,13 @@ export class DemoApis {
                 if (this.library.folderIdsUnder(query.parentId ?? '').size > 0) {
                     await new Promise(resolve => setTimeout(resolve, folderQueryDelayMs));
                 }
-                return {
-                    data: { Items: query.includeItemTypes?.includes(BaseItemKind.Folder) ? this.queryFolders(query) : this.queryItems(query) }
-                };
+                if (query.includeItemTypes?.includes(BaseItemKind.Folder)) {
+                    if (new URLSearchParams(window.location.search).has(failFoldersParam)) {
+                        throw new Error('Simulated folder request failure.');
+                    }
+                    return { data: { Items: this.queryFolders(query) } };
+                }
+                return { data: { Items: this.queryItems(query) } };
             }
         };
         const updateApi = {
