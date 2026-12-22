@@ -29,11 +29,10 @@ COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 
 # nginx.conf.template's proxy_pass target comes from a variable (needed for
 # runtime DNS re-resolution), and with a variable target nginx forwards
-# whatever path is embedded in it instead of the rewritten request path; a
-# trailing slash on VITE_JELLYFIN_URL would silently break every proxied
-# request. Normalize it away before envsubst runs.
-COPY strip-trailing-slash.envsh /docker-entrypoint.d/05-strip-trailing-slash.envsh
-RUN chmod +x /docker-entrypoint.d/05-strip-trailing-slash.envsh
+# whatever path is embedded in it instead of the rewritten request path.
+# Split VITE_JELLYFIN_URL into origin and base path before envsubst runs.
+COPY split-jellyfin-url.envsh /docker-entrypoint.d/05-split-jellyfin-url.envsh
+RUN chmod +x /docker-entrypoint.d/05-split-jellyfin-url.envsh
 
 # nginx.conf.template's resolver directive also comes from a variable, so it
 # can default to the container's actual DNS server (whatever network mode

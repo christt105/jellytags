@@ -1,0 +1,28 @@
+jt_url="$VITE_JELLYFIN_URL"
+while [ "$jt_url" != "${jt_url%/}" ]; do jt_url="${jt_url%/}"; done
+case "$jt_url" in
+    *://*) ;;
+    *) jt_url="http://$jt_url" ;;
+esac
+jt_scheme="${jt_url%%://*}"
+jt_rest="${jt_url#*://}"
+VITE_JELLYFIN_HOST="${jt_rest%%/*}"
+VITE_JELLYFIN_BASE_PATH="${jt_rest#"$VITE_JELLYFIN_HOST"}"
+case "$VITE_JELLYFIN_HOST" in
+    \[*) VITE_JELLYFIN_HOSTNAME="${VITE_JELLYFIN_HOST%%]*}]" ;;
+    *) VITE_JELLYFIN_HOSTNAME="${VITE_JELLYFIN_HOST%%:*}" ;;
+esac
+jt_port="${VITE_JELLYFIN_HOST#"$VITE_JELLYFIN_HOSTNAME"}"
+jt_address="$(awk -v name="$VITE_JELLYFIN_HOSTNAME" '
+    { sub(/#.*/, "") }
+    {
+        for (i = 2; i <= NF; i++) {
+            if (tolower($i) != tolower(name)) continue
+            if ($1 !~ /:/) { ipv4 = $1; exit }
+            if (ipv6 == "") ipv6 = "[" $1 "]"
+        }
+    }
+    END { print (ipv4 != "" ? ipv4 : ipv6) }
+' /etc/hosts)"
+VITE_JELLYFIN_ORIGIN="$jt_scheme://${jt_address:-$VITE_JELLYFIN_HOSTNAME}$jt_port"
+export VITE_JELLYFIN_ORIGIN VITE_JELLYFIN_HOST VITE_JELLYFIN_HOSTNAME VITE_JELLYFIN_BASE_PATH

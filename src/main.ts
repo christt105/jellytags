@@ -1,4 +1,5 @@
 import { BaseItemKind, CollectionType, ItemFields, ItemSortBy } from '@jellyfin/sdk/lib/generated-client/models';
+import { describeConnectionError, NoUsersError, UnexpectedResponseError } from './connection-error';
 import { createApis } from './create-apis';
 import type { EditField } from './edit-field';
 import { FolderTree, type FolderSource } from './folder-tree';
@@ -379,11 +380,17 @@ function renderTagFilterPanel() {
 // 3. Core Logic
 async function init() {
     try {
-        await systemApi.getPublicSystemInfo();
+        const infoRes = await systemApi.getPublicSystemInfo();
+        if (!infoRes.data || typeof infoRes.data !== 'object') {
+            throw new UnexpectedResponseError('/System/Info/Public did not return JSON.');
+        }
 
         const usersRes = await userApi.getUsers();
-        if (!usersRes.data || usersRes.data.length === 0) {
-            throw new Error("No users found. Ensure your API Token has admin permissions.");
+        if (!Array.isArray(usersRes.data)) {
+            throw new UnexpectedResponseError('/Users did not return a list of users.');
+        }
+        if (usersRes.data.length === 0) {
+            throw new NoUsersError('/Users returned an empty list.');
         }
 
         // Prefer an administrator account. The first user returned by the API may
@@ -392,8 +399,15 @@ async function init() {
         currentUserId = (adminUser || usersRes.data[0]).Id as string;
 
         await fetchItems();
-    } catch (e) {
-        loadingEl.innerHTML = `<h3 class="error-message">Connection Failed. Check your .env file and ensure the Jellyfin server is running.</h3>`;
+    } catch (err) {
+        console.error(err);
+        const { title, hint } = describeConnectionError(err);
+        loadingEl.innerHTML = `
+            <div class="connection-error" role="alert">
+                <h3 class="error-message">${escapeHtml(title)}</h3>
+                <p>${escapeHtml(hint)}</p>
+            </div>
+        `;
     }
 }
 

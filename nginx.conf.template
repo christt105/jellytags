@@ -66,26 +66,27 @@ server {
     # resolver.envsh substitutes the right nameserver for other setups
     # (default bridge, host networking) instead.
     resolver ${VITE_NGINX_RESOLVER} valid=30s;
-    set $jellyfin_upstream ${VITE_JELLYFIN_URL};
+    set $jellyfin_upstream ${VITE_JELLYFIN_ORIGIN};
 
     # Same-origin reverse proxy to Jellyfin: the browser never talks to
     # Jellyfin directly, so there's no cross-origin request and the admin
-    # token never reaches the client bundle. The rewrite (rather than a URI
-    # on proxy_pass) avoids a doubled slash if VITE_JELLYFIN_URL is set with
-    # a trailing one.
+    # token never reaches the client bundle.
     location /jellyfin/ {
         if ($jellyfin_allowed = 0) {
             return 403;
         }
-        rewrite ^/jellyfin/(.*)$ /$1 break;
+        rewrite ^/jellyfin/(.*)$ ${VITE_JELLYFIN_BASE_PATH}/$1 break;
         proxy_pass $jellyfin_upstream;
+        proxy_ssl_server_name on;
+        proxy_ssl_name ${VITE_JELLYFIN_HOSTNAME};
+        proxy_set_header Host ${VITE_JELLYFIN_HOST};
         # Jellyfin builds absolute URLs for its own redirects (some image and
         # stream endpoints do this) from whatever Host it was sent, which is
         # never the client-facing /jellyfin path; rewrite both the relative
         # and absolute forms back onto it so the redirect doesn't escape the
         # proxy.
-        proxy_redirect / /jellyfin/;
-        proxy_redirect ~^https?://[^/]*(/.*)?$ $scheme://$http_host/jellyfin$1;
+        proxy_redirect ${VITE_JELLYFIN_BASE_PATH}/ /jellyfin/;
+        proxy_redirect ~^https?://[^/]*${VITE_JELLYFIN_BASE_PATH}(/.*)?$ $scheme://$http_host/jellyfin$1;
         proxy_set_header Authorization 'MediaBrowser Token="${VITE_JELLYFIN_TOKEN}"';
     }
 }
