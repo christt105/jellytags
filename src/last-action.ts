@@ -1,5 +1,6 @@
 import type { EditField } from './edit-field';
 import type { UpdateOutcome } from './item-update';
+import type { TagFilterSwap } from './tag-filters';
 
 export type ItemChange = {
     before: string[];
@@ -10,6 +11,7 @@ export type LastAction = {
     field: EditField;
     description: string;
     changes: Map<string, ItemChange>;
+    filterSwap?: TagFilterSwap;
 };
 
 /**

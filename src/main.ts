@@ -8,6 +8,7 @@ import { buildLastAction, type LastAction } from './last-action';
 import type { MediaItem } from './media-item';
 import { mergeValues } from './merge';
 import { MergeDialog, type MergeResult } from './merge-dialog';
+import { revertTagFilters } from './tag-filters';
 import { revertValues } from './undo';
 
 // 1. Initialize SDK
@@ -241,6 +242,10 @@ undoBtn.addEventListener('click', async () => {
 
         lastAction = null;
         applyUpdatedValues(action.field, outcome.updated);
+        if (action.field === 'Tags') {
+            revertTagFilters(includeTagFilters, excludeTagFilters, new Set(getAllKnownTags()), action.filterSwap);
+            renderTagFilterPanel();
+        }
         filterAndRender();
 
         const successCount = outcome.updated.size + outcome.unchangedIds.length;
@@ -270,6 +275,15 @@ function handleMerged({ field, sources, target, outcome }: MergeResult) {
         const gone = new Set(sources);
         allItems.forEach(item => (item.Tags || []).forEach(tag => gone.delete(tag)));
         if (gone.size > 0) {
+            const swappedInclude = Array.from(gone).filter(source => includeTagFilters.has(source));
+            const swappedExclude = Array.from(gone).filter(source => excludeTagFilters.has(source));
+            if (lastAction) {
+                lastAction.filterSwap = {
+                    target,
+                    include: swappedInclude,
+                    exclude: swappedExclude
+                };
+            }
             if (replaceMerged(includeTagFilters, gone, target)) {
                 excludeTagFilters.delete(target);
                 gone.forEach(source => excludeTagFilters.delete(source));
