@@ -3,7 +3,7 @@ import type { ItemUpdateApi } from '@jellyfin/sdk/lib/generated-client/api/item-
 import { ItemFields } from '@jellyfin/sdk/lib/generated-client/models';
 import type { EditField } from './edit-field';
 
-export type ValuesTransform = (current: string[]) => string[];
+export type ValuesTransform = (current: string[], id: string) => string[];
 
 export type UpdateProgress = {
     index: number;
@@ -12,6 +12,7 @@ export type UpdateProgress = {
 
 export type UpdateOutcome = {
     updated: Map<string, string[]>;
+    previous: Map<string, string[]>;
     unchangedIds: string[];
     failedIds: string[];
     skippedIds: string[];
@@ -59,7 +60,7 @@ export class ItemFieldUpdater {
     ) {}
 
     async updateItems(ids: string[], field: EditField, transform: ValuesTransform, options: UpdateOptions = {}): Promise<UpdateOutcome> {
-        const outcome: UpdateOutcome = { updated: new Map(), unchangedIds: [], failedIds: [], skippedIds: [] };
+        const outcome: UpdateOutcome = { updated: new Map(), previous: new Map(), unchangedIds: [], failedIds: [], skippedIds: [] };
 
         for (let index = 0; index < ids.length; index++) {
             const id = ids[index];
@@ -70,9 +71,13 @@ export class ItemFieldUpdater {
             options.onProgress?.({ index, total: ids.length });
 
             try {
-                const updatedValues = await this.updateItem(id, field, transform);
-                if (updatedValues) outcome.updated.set(id, updatedValues);
-                else outcome.unchangedIds.push(id);
+                const change = await this.updateItem(id, field, transform);
+                if (change) {
+                    outcome.updated.set(id, change.updated);
+                    outcome.previous.set(id, change.previous);
+                } else {
+                    outcome.unchangedIds.push(id);
+                }
             } catch (itemError) {
                 const axiosLikeError = itemError as {
                     response?: { status?: number; data?: unknown };
@@ -91,7 +96,7 @@ export class ItemFieldUpdater {
         return outcome;
     }
 
-    private async updateItem(id: string, field: EditField, transform: ValuesTransform): Promise<string[] | null> {
+    private async updateItem(id: string, field: EditField, transform: ValuesTransform): Promise<{ previous: string[]; updated: string[] } | null> {
         const itemRes = await this.itemsApi.getItems({
             ids: [id],
             userId: this.getUserId(),
@@ -106,7 +111,7 @@ export class ItemFieldUpdater {
         }
 
         const currentValues = (field === 'Genres' ? serverItem.Genres : serverItem.Tags) || [];
-        const updatedValues = transform(currentValues);
+        const updatedValues = transform(currentValues, id);
         if (sameValues(currentValues, updatedValues)) {
             return null;
         }
@@ -127,6 +132,6 @@ export class ItemFieldUpdater {
             }
         });
 
-        return updatedValues;
+        return { previous: currentValues, updated: updatedValues };
     }
 }

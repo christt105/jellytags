@@ -3,10 +3,12 @@ import { createApis } from './create-apis';
 import type { EditField } from './edit-field';
 import { FolderTree, type FolderSource } from './folder-tree';
 import { escapeHtml } from './html';
-import { ItemFieldUpdater } from './item-update';
+import { ItemFieldUpdater, type UpdateOutcome } from './item-update';
+import { buildLastAction, type LastAction } from './last-action';
 import type { MediaItem } from './media-item';
 import { mergeValues } from './merge';
 import { MergeDialog, type MergeResult } from './merge-dialog';
+import { revertValues } from './undo';
 
 // 1. Initialize SDK
 const { itemsApi, updateApi, systemApi, userApi, userViewsApi, imageUrl: primaryImageUrl } = await createApis();
@@ -31,6 +33,8 @@ let selectedIds = new Set<string>();
 let currentUserId = '';
 let proposedTags: string[] = [];
 let proposedGenres: string[] = [];
+let lastAction: LastAction | null = null;
+let updateInFlight = false;
 
 // Tag filter: tags in `includeTagFilters` must be present on an item, tags in
 // `excludeTagFilters` must be absent. A tag can only be in one set at a time.
@@ -76,6 +80,7 @@ const tagFilterClear = document.getElementById('tag-filter-clear') as HTMLButton
 const tagFilterSearch = document.getElementById('tag-filter-search') as HTMLInputElement;
 const tagFilterSearchStatus = document.getElementById('tag-filter-search-status') as HTMLSpanElement;
 const tagFilterMerge = document.getElementById('tag-filter-merge') as HTMLButtonElement;
+const undoBtn = document.getElementById('undo-btn') as HTMLButtonElement;
 
 const mergeDialog = new MergeDialog(
     document.getElementById('merge-dialog') as HTMLDialogElement,
@@ -203,7 +208,62 @@ function replaceMerged(values: Set<string>, sources: ReadonlySet<string>, target
     return replaced;
 }
 
+function recordLastAction(field: EditField, description: string, outcome: UpdateOutcome) {
+    lastAction = buildLastAction(field, description, outcome);
+    renderUndoButton();
+}
+
+function renderUndoButton() {
+    undoBtn.style.display = lastAction ? '' : 'none';
+    undoBtn.disabled = updateInFlight;
+    if (lastAction) {
+        undoBtn.title = `Undo: ${lastAction.description}`;
+        undoBtn.setAttribute('aria-label', undoBtn.title);
+    }
+}
+
+undoBtn.addEventListener('click', async () => {
+    const action = lastAction;
+    if (!action || updateInFlight) return;
+
+    updateInFlight = true;
+    undoBtn.disabled = true;
+    try {
+        const ids = Array.from(action.changes.keys());
+        const outcome = await itemUpdater.updateItems(ids, action.field, (currentValues, id) => {
+            const change = action.changes.get(id)!;
+            return revertValues(currentValues, change.before, change.after);
+        }, {
+            onProgress: ({ index, total }) => {
+                undoBtn.innerText = `Undoing ${index + 1}/${total}...`;
+            }
+        });
+
+        lastAction = null;
+        applyUpdatedValues(action.field, outcome.updated);
+        filterAndRender();
+
+        const successCount = outcome.updated.size + outcome.unchangedIds.length;
+        const failedItems = outcome.failedIds.map(id => allItems.find(i => i.Id === id)?.Name || id);
+        if (failedItems.length === 0) {
+            alert(`Undid the change to ${action.field.toLowerCase()} on ${successCount} items!`);
+        } else {
+            const preview = failedItems.slice(0, 10).join(', ');
+            const remaining = failedItems.length > 10 ? ` (+${failedItems.length - 10} more)` : '';
+            alert(
+                `Undid ${successCount}/${ids.length} items. Failed: ${failedItems.length}.\n` +
+                `Failed items: ${preview}${remaining}`
+            );
+        }
+    } finally {
+        updateInFlight = false;
+        undoBtn.innerText = 'Undo';
+        renderUndoButton();
+    }
+});
+
 function handleMerged({ field, sources, target, outcome }: MergeResult) {
+    recordLastAction(field, `${sources.size === 1 ? 'rename' : 'merge'} of ${field.toLowerCase()} into "${target}"`, outcome);
     applyUpdatedValues(field, outcome.updated);
 
     if (field === 'Tags') {
@@ -843,6 +903,8 @@ function renderSidebarEditor(valueCounts: Record<string, number>) {
         btn.innerText = 'Saving...';
         btn.disabled = true;
         btn.classList.add('apply-btn-disabled');
+        updateInFlight = true;
+        renderUndoButton();
 
         const modeInput = document.querySelector('input[name="apply-mode"]:checked') as HTMLInputElement | null;
         const mode = modeInput ? modeInput.value : 'append';
@@ -861,6 +923,7 @@ function renderSidebarEditor(valueCounts: Record<string, number>) {
                 }
             });
 
+            recordLastAction(field, `${mode} ${field.toLowerCase()} on ${outcome.updated.size} items`, outcome);
             applyUpdatedValues(field, outcome.updated);
             const successCount = outcome.updated.size + outcome.unchangedIds.length;
             const failedItems = outcome.failedIds.map(id => allItems.find(i => i.Id === id)?.Name || id);
@@ -880,6 +943,8 @@ function renderSidebarEditor(valueCounts: Record<string, number>) {
                 );
             }
         } finally {
+            updateInFlight = false;
+            renderUndoButton();
             btn.innerText = `${getApplyButtonLabel()} ${selectedIds.size} Items`;
             btn.disabled = false;
             btn.classList.remove('apply-btn-disabled');
