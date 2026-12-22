@@ -338,7 +338,7 @@ export class MergeDialog {
                         ${remaining > 0 ? `<li class="merge-hint">+${remaining} more</li>` : ''}
                     </ul>
                 </details>
-                <p class="merge-hint">Each item is saved back to Jellyfin one at a time, and JellyTags can't undo it. ${this.field} added by metadata providers or NFO files can come back on the next metadata refresh unless the item's ${noun}s are locked in Jellyfin.</p>
+                <p class="merge-hint">Each item is saved back to Jellyfin one at a time. You can undo it with Undo while it is still the last action and until the page is reloaded. ${this.field} added by metadata providers or NFO files can come back on the next metadata refresh unless the item's ${noun}s are locked in Jellyfin.</p>
             ` : ''}
         `;
     }

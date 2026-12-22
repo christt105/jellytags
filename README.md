@@ -20,6 +20,7 @@ JellyTags is a lightweight, responsive web application for managing tags within 
 - **Folder Filter:** Narrow the grid to a library subfolder (e.g. one folder per genre) and everything below it, then move up through the breadcrumb or down through the subfolder chips.
 - **Tag Filtering:** Filter the grid by tag, either to items that have a tag or to items missing it, useful for finding what still needs tagging.
 - **Merge & Rename:** Fold several tags or genres into one on the selected items, the current view or every movie and series JellyTags lists (e.g. `70s` and `1972` into `1970s`), into an existing value or a new one. Renaming is the single-value case. Choose the scope in the dialog: selected items, current view (library dropdown and filters included) or all libraries. Open it from the tag filter panel or the editor sidebar; it previews every affected item before saving.
+- **Undo:** An Undo button appears in the header after an Apply or a Merge/Rename and reverts that last action. It undoes only the changes the action made, so edits made in Jellyfin in the meantime are kept. Only the last action can be undone, and it is forgotten when the page reloads.
 
 > [!NOTE]
 > Merging only rewrites the values stored on each item. Tags and genres that come from metadata providers (TMDB and similar) or NFO files are added again the next time Jellyfin refreshes that item's metadata, unless that field is locked on the item in Jellyfin's metadata editor.
