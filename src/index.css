@@ -1141,3 +1141,20 @@ select.glass-input option {
     padding: 16px !important;
   }
 }
+.sidebar-undo-btn {
+  display: none;
+  flex-shrink: 0;
+}
+
+@media (max-width: 768px) {
+  .sidebar-undo-btn.visible {
+    display: block;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding: 10px 12px;
+    font-size: 0.9rem;
+    background: rgba(13, 17, 23, 0.96);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  }
+}

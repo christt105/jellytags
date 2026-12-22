@@ -82,6 +82,10 @@ const tagFilterSearch = document.getElementById('tag-filter-search') as HTMLInpu
 const tagFilterSearchStatus = document.getElementById('tag-filter-search-status') as HTMLSpanElement;
 const tagFilterMerge = document.getElementById('tag-filter-merge') as HTMLButtonElement;
 const undoBtn = document.getElementById('undo-btn') as HTMLButtonElement;
+const sidebarUndoBtn = document.createElement('button');
+sidebarUndoBtn.type = 'button';
+sidebarUndoBtn.id = 'sidebar-undo-btn';
+sidebarUndoBtn.className = 'tag-filter-clear-btn sidebar-undo-btn';
 
 const mergeDialog = new MergeDialog(
     document.getElementById('merge-dialog') as HTMLDialogElement,
@@ -217,13 +221,26 @@ function recordLastAction(field: EditField, description: string, outcome: Update
 function renderUndoButton() {
     undoBtn.style.display = lastAction ? '' : 'none';
     undoBtn.disabled = updateInFlight;
+    sidebarUndoBtn.classList.toggle('visible', lastAction !== null);
+    sidebarUndoBtn.disabled = updateInFlight;
     if (lastAction) {
         undoBtn.title = `Undo: ${lastAction.description}`;
         undoBtn.setAttribute('aria-label', undoBtn.title);
+        sidebarUndoBtn.textContent = undoBtn.title;
     }
 }
 
-undoBtn.addEventListener('click', async () => {
+function setSidebarHtml(html: string) {
+    sidebarEl.innerHTML = html;
+    sidebarEl.prepend(sidebarUndoBtn);
+}
+
+function setUndoLabel(text: string) {
+    undoBtn.innerText = text;
+    sidebarUndoBtn.innerText = text;
+}
+
+async function runUndo() {
     const action = lastAction;
     if (!action || updateInFlight) return;
 
@@ -236,7 +253,7 @@ undoBtn.addEventListener('click', async () => {
             return revertValues(currentValues, change.before, change.after);
         }, {
             onProgress: ({ index, total }) => {
-                undoBtn.innerText = `Undoing ${index + 1}/${total}...`;
+                setUndoLabel(`Undoing ${index + 1}/${total}...`);
             }
         });
 
@@ -262,10 +279,13 @@ undoBtn.addEventListener('click', async () => {
         }
     } finally {
         updateInFlight = false;
-        undoBtn.innerText = 'Undo';
+        setUndoLabel('Undo');
         renderUndoButton();
     }
-});
+}
+
+undoBtn.addEventListener('click', runUndo);
+sidebarUndoBtn.addEventListener('click', runUndo);
 
 function handleMerged({ field, sources, target, outcome }: MergeResult) {
     recordLastAction(field, `${sources.size === 1 ? 'rename' : 'merge'} of ${field.toLowerCase()} into "${target}"`, outcome);
@@ -720,14 +740,14 @@ function filterAndRender() {
 // 4. Sidebar Logic
 function updateSidebar() {
     if (selectedIds.size === 0) {
-        sidebarEl.innerHTML = `
+        setSidebarHtml(`
             <div class="sidebar-header">
                 <h3 class="sidebar-title">Tag Editor</h3>
                 <button id="sidebar-close" class="sidebar-close-btn mobile-only">&times;</button>
             </div>
             <p class="sidebar-empty-msg">Select items from the grid to edit their tags and genres.</p>
             <button id="sidebar-merge-btn" type="button" class="tag-filter-clear-btn sidebar-merge-btn">Merge or rename tags and genres...</button>
-        `;
+        `);
         const closeBtn = document.getElementById('sidebar-close');
         closeBtn?.addEventListener('click', closeSidebar);
         document.getElementById('sidebar-merge-btn')?.addEventListener('click', () => mergeDialog.open(editTarget));
@@ -753,7 +773,7 @@ function renderSidebarEditor(valueCounts: Record<string, number>) {
     const applyButtonLabel = getApplyButtonLabel();
     const proposed = getProposed();
 
-    sidebarEl.innerHTML = `
+    setSidebarHtml(`
         <div>
             <div class="sidebar-top-bar">
                 <h3 class="sidebar-title" style="margin: 0;">Edit ${editTarget}</h3>
@@ -847,7 +867,7 @@ function renderSidebarEditor(valueCounts: Record<string, number>) {
                     `;
     }).join('')}
             </div>
-    `;
+    `);
 
     document.getElementById('clear-btn')?.addEventListener('click', clearSelection);
     document.getElementById('sidebar-merge-btn')?.addEventListener('click', () => mergeDialog.open(editTarget));
