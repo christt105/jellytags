@@ -58,6 +58,29 @@ docker-compose up -d
 ```
 Access the interface at `http://localhost:8181`.
 
+### Jellyfin URL
+`VITE_JELLYFIN_URL` is the address of Jellyfin as seen from the JellyTags container. All of these work:
+
+| Setup | Example |
+| --- | --- |
+| IP address and port | `http://192.168.1.10:8096` |
+| Container name (same Docker network) | `http://jellyfin:8096` |
+| Base URL set in Jellyfin | `http://192.168.1.10:8096/jellyfin` |
+| HTTPS behind a reverse proxy | `https://jellyfin.example.com` |
+| Name from `extra_hosts` | `http://host.docker.internal:8096` |
+
+Short names that depend on a DNS search domain are not supported. Use the full name or the IP address.
+
+### Connection problems
+If the page shows **Connection Failed**, the text below it says what failed:
+
+- **401:** Jellyfin rejected the token. Create a new API key in Jellyfin (Dashboard > API Keys) and update `VITE_JELLYFIN_TOKEN`.
+- **403 or "Something other than Jellyfin answered":** the URL does not point to Jellyfin itself. Check the base URL and any login page or reverse proxy in front of it.
+- **500, 502 or 504:** the container cannot reach Jellyfin. `docker logs jellytags` shows the reason.
+- **503:** Jellyfin is still starting. Wait a moment and reload.
+
+The browser console has the full error. After changing a variable, run `docker-compose up -d` again. Remove your token before sharing logs or configuration.
+
 ## Installation (Local Development)
 
 ### 1. Clone the repository

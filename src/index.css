@@ -583,6 +583,18 @@ select.glass-input option {
   color: #ff4d4f;
 }
 
+.connection-error {
+  max-width: 36rem;
+  padding: 1rem;
+  text-align: center;
+}
+
+.connection-error p {
+  margin-top: 0.5rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
 .media-grid {
   display: none;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
