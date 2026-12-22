@@ -26,7 +26,7 @@ test('does not restore values the action never touched', () => {
     assert.deepEqual(revertValues([], ['a'], ['a', 'x']), []);
 });
 
-test('keeps a value the action added when it was already there before', () => {
+test('removes every added value, down to an empty list', () => {
     assert.deepEqual(revertValues(['a', 'b'], ['a'], ['a', 'b']), ['a']);
     assert.deepEqual(revertValues(['a'], [], ['a']), []);
 });
